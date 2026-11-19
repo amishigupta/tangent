@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# Xcode user-specific files (window layout, breakpoints, personal schemes)
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+DerivedData/
+build/
+
+# Swift Package Manager build output
+.build/
+.swiftpm/
+
+# Supabase secrets and local files (never commit these)
+supabase/.env
+supabase/functions/.env
+supabase/.temp/
+supabase/.branches/
+.env
+.env.*

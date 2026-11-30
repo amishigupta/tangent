@@ -11,13 +11,15 @@ final class Recording {
     var createdAt: Date
     var duration: TimeInterval  // in seconds
     var uploadStatus: String    // "local" for now; Phase 3 adds upload states
+    var ideaID: UUID?           // set when recorded from an idea's screen, so it skips "which idea?"
 
-    init(id: UUID, fileName: String, createdAt: Date = .now, duration: TimeInterval, uploadStatus: String = "local") {
+    init(id: UUID, fileName: String, createdAt: Date = .now, duration: TimeInterval, uploadStatus: String = "local", ideaID: UUID? = nil) {
         self.id = id
         self.fileName = fileName
         self.createdAt = createdAt
         self.duration = duration
         self.uploadStatus = uploadStatus
+        self.ideaID = ideaID
     }
 
     /// Where this recording's audio file sits on the phone.

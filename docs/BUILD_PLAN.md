@@ -87,21 +87,21 @@ Claude Code: treat this section as the source of truth for names, fields and lim
 | App | Swift, SwiftUI, minimum iOS 18, SwiftData for local memo records |
 | Recording | AVFoundation: `AVAudioSession` (record category) and `AVAudioRecorder`, AAC in `.m4a`, mono, 44.1 kHz |
 | Background | Background Modes capability with Audio turned on |
-| Mind map | Markmap rendered in a `WKWebView` from a bundled local HTML file; Markmap's JavaScript files bundled in the app, not loaded from the internet |
+| Mind map | A radial "web" (title in the center, branches all around, dashed links between related ideas) drawn with D3 in a `WKWebView` from a bundled local HTML file (`Resources/mindmap.html`); D3 bundled in the app, not loaded from the internet. Opens at a readable zoom centered on the title rather than fitting the screen. (Changed from Markmap in Phase 2 at Amishi's request.) |
 | Draft | SwiftUI `Text` with Markdown, or the MarkdownUI package if headings don't render well |
 | Backend client | Supabase Swift SDK through Swift Package Manager |
 | Backend | Supabase: Postgres, Auth (anonymous sign-in), Storage, Edge Functions in TypeScript |
 | AI | OpenAI `gpt-transcribe` for speech to text; `gpt-5.4-mini` for routing and rebuilding, with Structured Outputs defined using Zod. Model names are read from Edge Function secrets `OPENAI_STT_MODEL` and `OPENAI_CHAT_MODEL`, so they can change without code edits |
 
-**App structure.** Group files into these folders: `Models`, `Views`, `Services` (recorder, player, Supabase client), `Config`, `Resources` (Markmap files). One SwiftUI view per screen. Keep fake demo data in `Models/SampleData.swift`.
+**App structure.** Group files into these folders: `Models`, `Views`, `Services` (recorder, player, Supabase client), `Config`, `Resources` (mind map HTML and D3). One SwiftUI view per screen. Keep fake demo data in `Models/SampleData.swift`.
 
-**Screens.** A tab bar with **Recordings** and **Ideas**. Recordings: a list (newest first) with a large red record button at the bottom, timer and level meter while recording. Ideas: a list; tapping opens the idea screen with a segmented control for Mind map, Notes, Draft and Timeline, a mode picker, and a button that opens the Thinking partner sheet.
+**Screens.** A tab bar with **Recordings** and **Ideas**. Recordings: a list (newest first) with a large red record button at the bottom, timer and level meter while recording. Ideas: a list; tapping opens the idea screen with a segmented control for Mind map, Notes, Draft and Timeline, a mode picker, a button that opens the Thinking partner sheet, and a red record button beside it. Memos recorded on an idea's screen are filed to that idea directly (no routing).
 
 **Data model (Supabase)**
 
 | Table | Columns |
 |---|---|
-| `ideas` | `id` (uuid), `user_id`, `title`, `mode`, `summary`, `notes` (json), `map_markdown`, `draft`, `next_prompts` (json), `created_at`, `updated_at` |
+| `ideas` | `id` (uuid), `user_id`, `title`, `mode`, `summary`, `notes` (json), `map_markdown`, `map_links` (json), `draft`, `next_prompts` (json), `created_at`, `updated_at` |
 | `memos` | `id`, `user_id`, `idea_id` (nullable until routed), `transcript`, `audio_path`, `duration_seconds`, `status` (uploaded, transcribed, routed, rebuilt, failed), `route_confidence`, `route_reason`, `created_at` |
 | `insights` | `id`, `idea_id`, `type`, `text`, `memo_numbers` (int array), `created_at` |
 
@@ -121,7 +121,7 @@ The app decides what to do with the routing result: confidence 0.7 or higher fil
 
 **Routing prompt must say:** people jump between unrelated projects, so match only when clearly the same project; a shared word or mood is not enough; a memo that refers back to something ("for the bridge", "that app") belongs to the idea it refers to.
 
-**Rebuild output schema**: `title` (up to 5 words), `summary` (one sentence), `notes` (list of heading plus items), `map_markdown` (a nested Markdown outline: title as the top heading, 3 to 6 branches, 1 to 5 leaves each, each label up to 6 words), `draft` (Markdown), `insights` (1 to 4 objects of type, text, memo_numbers), `next_prompts` (exactly 3 strings).
+**Rebuild output schema**: `title` (up to 5 words), `summary` (one sentence), `notes` (list of heading plus items), `map_markdown` (a nested Markdown outline: title as the top heading, 3 to 6 branches, 1 to 5 leaves each, each label up to 6 words), `map_links` (0 to 4 objects of from, to and type, where from and to are exact labels from `map_markdown` on different branches and type is an insight type), `draft` (Markdown), `insights` (1 to 4 objects of type, text, memo_numbers), `next_prompts` (exactly 3 strings).
 
 **Rebuild prompt must say:** use the person's own words; never invent lyrics, characters or features; mark gaps instead; later memos can overrule earlier ones; be a direct collaborator, not a cheerleader, with no praise; insight types are contradiction, circling, open_question, gap, connection; each insight is one specific observation plus one question and cites memo numbers.
 
@@ -209,7 +209,7 @@ Paste the Supabase URL and publishable key into Claude Code when it asks; those 
 1. Create Swift models matching the data model, and `SampleData.swift` with the Porch Light idea (songwriter, 3 memos) and the Canvas Study Planner idea (founder, 2 memos) from the PRD demo.
 2. Add the Ideas tab: title, mode and memo count per idea.
 3. Build the idea screen with the segmented control and the mode picker.
-4. **Mind map:** bundle Markmap's files in `Resources`, load a local HTML page in a `WKWebView`, and pass it the idea's `map_markdown`. Pinch to zoom must work.
+4. **Mind map:** bundle D3 in `Resources`, load a local HTML page in a `WKWebView`, and pass it the idea's `map_markdown` and `map_links`. Draw a radial web with the title in the center and dashed, labeled links between related ideas. Pinch to zoom must work.
 5. **Notes:** one card per section with bullet items. **Draft:** formatted Markdown with a Copy button. **Timeline:** numbered memos with date and transcript.
 6. **Thinking partner** sheet: insight cards labeled by type (Tension, Circling, Unanswered, Missing piece, Connection) with the memo numbers they cite, and three Record next buttons that switch to the Recordings tab and start recording with the question shown above the button.
 
@@ -301,7 +301,7 @@ Paste the Supabase URL and publishable key into Claude Code when it asks; those 
 
 1. Write and deploy `rebuild-idea` with the rebuild schema and prompt rules, using the idea's mode to pick note sections and draft format.
 2. In the app, call it after every filing and every Move to (for both ideas). Show the status Rebuilding, then refresh the idea screen.
-3. Feed real `map_markdown`, notes, draft, insights and next prompts into the Phase 2 screens.
+3. Feed real `map_markdown`, `map_links`, notes, draft, insights and next prompts into the Phase 2 screens.
 4. Make the mode picker save the idea's mode and trigger a rebuild. Default new ideas to songwriter, with a setting to change the default.
 
 **You provide:** your judgment on whether the insights are sharp or generic. If they're generic, say so; Claude Code should tighten the prompt.
@@ -348,4 +348,4 @@ If one of these shows up, paste the error into Claude Code along with the matchi
 | Edge Function returns 500 | Usually a missing secret or an OpenAI error | "Show me the function logs from the dashboard and explain the error." |
 | OpenAI error about the model name | The model name changed | Update the `OPENAI_STT_MODEL` or `OPENAI_CHAT_MODEL` secret; no redeploy of the app |
 | Supabase requests suddenly all fail | Free projects pause after a week with no activity | Open the Supabase dashboard and restore the project |
-| Mind map is blank | The web view can't find the bundled Markmap files | "Check the Markmap files are in the app bundle and the HTML path is right." |
+| Mind map is blank | The web view can't find the bundled D3 file | "Check d3.js and mindmap.html are in the app bundle and the HTML path is right." |

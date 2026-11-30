@@ -5,6 +5,7 @@ import UIKit
 /// The Recordings screen: a list of memos (newest first) and a big red record button.
 struct RecordingsView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(AppState.self) private var appState
     @Query(sort: \Recording.createdAt, order: .reverse) private var recordings: [Recording]
 
     @State private var recorder = AudioRecorder()
@@ -34,6 +35,15 @@ struct RecordingsView: View {
         }
         .onAppear {
             recorder.onFinished = save
+            if appState.recordRequestID != nil { startRequestedRecording() }
+        }
+        // A "Record next" prompt was tapped in the Thinking partner sheet.
+        .onChange(of: appState.recordRequestID) {
+            startRequestedRecording()
+        }
+        // Once recording stops, the question has been answered, so hide it.
+        .onChange(of: recorder.isRecording) { _, isRecording in
+            if !isRecording { appState.recordingPrompt = nil }
         }
     }
 
@@ -87,6 +97,13 @@ struct RecordingsView: View {
                     .foregroundStyle(.red)
             }
 
+            if let prompt = appState.recordingPrompt, recorder.isRecording {
+                Text(prompt)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
+            }
+
             if recorder.isRecording {
                 Text(recorder.elapsed.clockString)
                     .font(.title2.monospacedDigit())
@@ -99,6 +116,7 @@ struct RecordingsView: View {
                     recorder.stop()
                 } else {
                     player.stop()
+                    appState.recordingPrompt = nil   // a plain recording, not answering a prompt
                     Task { await recorder.start() }
                 }
             }
@@ -108,6 +126,16 @@ struct RecordingsView: View {
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity)
         .background(.bar)
+    }
+
+    // MARK: - Recording from a prompt
+
+    private func startRequestedRecording() {
+        guard appState.recordRequestID != nil else { return }
+        appState.recordRequestID = nil
+        guard !recorder.isRecording else { return }   // already recording: just show the new question
+        player.stop()
+        Task { await recorder.start() }
     }
 
     // MARK: - Saving and deleting
@@ -130,7 +158,8 @@ struct RecordingsView: View {
 }
 
 /// The big red button. A circle when idle, a rounded square while recording (like Voice Memos).
-private struct RecordButton: View {
+/// Also used on the idea screen.
+struct RecordButton: View {
     let isRecording: Bool
     let action: () -> Void
 
@@ -151,7 +180,7 @@ private struct RecordButton: View {
 }
 
 /// A row of bars showing recent loudness, newest on the right.
-private struct LevelMeter: View {
+struct LevelMeter: View {
     let levels: [Float]
 
     var body: some View {
@@ -168,5 +197,6 @@ private struct LevelMeter: View {
 
 #Preview {
     RecordingsView()
+        .environment(AppState())
         .modelContainer(for: Recording.self, inMemory: true)
 }

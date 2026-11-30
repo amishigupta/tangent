@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <!-- Stop the page itself from zooming; our own code handles pinch-to-zoom. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <style>
+    /* Colors for light mode, then dark mode. The phone picks automatically. */
+    :root {
+      --bg: #ffffff; --card: #ffffff; --text: #1c1c1e; --muted: #6e6e73;
+      --center: #1c1c1e; --center-text: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000; --card: #1c1c1e; --text: #f2f2f7; --muted: #aeaeb2;
+        --center: #f2f2f7; --center-text: #000000;
+      }
+    }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden; background: var(--bg);
+      font-family: -apple-system, system-ui, sans-serif;
+      -webkit-user-select: none; -webkit-touch-callout: none;
+    }
+    svg { width: 100vw; height: 100vh; display: block; touch-action: none; }
+
+    .card rect   { fill: var(--card); stroke-width: 2; }
+    .card text   { fill: var(--text); font-size: 15px; }
+    .branch text { font-size: 16px; font-weight: 600; }
+    .root rect   { fill: var(--center); stroke: none; }
+    .root text   { fill: var(--center-text); font-size: 20px; font-weight: 700; }
+
+    .tree-link  { fill: none; stroke-width: 2.5; stroke-opacity: 0.8; }
+    .cross-link { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 6 5; }
+    .cross-label rect { fill: var(--bg); stroke: var(--muted); stroke-width: 1; }
+    .cross-label text { fill: var(--muted); font-size: 12px; font-weight: 600; }
+  </style>
+  <!-- D3 is a drawing library, bundled in the app so this works with no internet. -->
+  <script src="d3.js"></script>
+</head>
+<body>
+  <svg id="map"><g id="world"></g></svg>
+  <script>
+    // One color per branch.
+    const branchColors = ['#FF6B35', '#7B61FF', '#00A6A6', '#E0457B', '#2E86DE', '#F4A100'];
+
+    const svg = d3.select('#map');
+    const world = d3.select('#world');   // everything is drawn in here, so zooming moves it all
+
+    // Pinch to zoom and drag to pan.
+    let userMoved = false;
+    const zoom = d3.zoom()
+      .scaleExtent([0.25, 3])
+      .on('zoom', (event) => {
+        world.attr('transform', event.transform);
+        if (event.sourceEvent) userMoved = true;
+      });
+    svg.call(zoom).on('dblclick.zoom', null);
+
+    // Start with the title in the middle of the screen, slightly zoomed out so the branches show.
+    function centerOnTitle() {
+      const width = window.innerWidth, height = window.innerHeight;
+      svg.call(zoom.transform, d3.zoomIdentity.translate(width / 2, height / 2).scale(0.8));
+    }
+    window.addEventListener('resize', () => { if (!userMoved) centerOnTitle(); });
+
+    // Turns the Markdown outline into a tree:
+    // "# Title" is the center, "## Branch" lines are branches, "- Leaf" lines hang off the branch above.
+    function parseOutline(markdown) {
+      const root = { label: '', children: [] };
+      let branch = null;
+      for (const raw of markdown.split('\n')) {
+        const line = raw.trim();
+        if (line.startsWith('## ')) {
+          branch = { label: line.slice(3), children: [] };
+          root.children.push(branch);
+        } else if (line.startsWith('# ')) {
+          root.label = line.slice(2);
+        } else if (line.startsWith('- ') && branch) {
+          branch.children.push({ label: line.slice(2), children: [] });
+        }
+      }
+      return root;
+    }
+
+    // Writes a label inside a group, wrapping onto several lines, with a rounded card behind it.
+    function addCard(group, label, maxWidth) {
+      const text = group.append('text').attr('text-anchor', 'middle');
+      let tspan = text.append('tspan');
+      let words = [];
+      for (const word of label.split(/\s+/)) {
+        words.push(word);
+        tspan.text(words.join(' '));
+        if (tspan.node().getComputedTextLength() > maxWidth && words.length > 1) {
+          words.pop();
+          tspan.text(words.join(' '));
+          words = [word];
+          tspan = text.append('tspan').text(word);
+        }
+      }
+      const lines = text.selectAll('tspan');
+      const count = lines.size();
+      lines.attr('x', 0).attr('dy', (d, i) => i === 0 ? `${0.35 - (count - 1) * 0.6}em` : '1.2em');
+
+      const box = text.node().getBBox();
+      group.insert('rect', 'text')
+        .attr('x', box.x - 10).attr('y', box.y - 6)
+        .attr('width', box.width + 20).attr('height', box.height + 12)
+        .attr('rx', 10);
+    }
+
+    // The Swift side calls this with { markdown, links: [{ from, to, label }] }.
+    function renderMap(data) {
+      world.selectAll('*').remove();
+
+      const tree = d3.hierarchy(parseOutline(data.markdown));
+      const leafCount = tree.leaves().length;
+
+      // Rings: branches on the inner ring, leaves on the outer ring.
+      // The outer ring grows when there are more leaves, so cards don't overlap.
+      const outer = Math.max(280, (leafCount * 170) / (2 * Math.PI));
+      const ringRadius = [0, outer * 0.5, outer];
+
+      // Spread everything around a full circle (angles in radians).
+      d3.tree().size([2 * Math.PI, 1])
+        .separation((a, b) => (a.parent === b.parent ? 1 : 1.5) / a.depth)(tree);
+
+      tree.each((node) => {
+        const r = ringRadius[node.depth];
+        node.px = r * Math.sin(node.x);
+        node.py = -r * Math.cos(node.x);
+        const branch = node.depth === 0 ? null : node.ancestors().find((a) => a.depth === 1);
+        node.color = branch ? branchColors[tree.children.indexOf(branch) % branchColors.length] : null;
+      });
+
+      // 1. Curved lines from the center out to each branch and leaf.
+      const radialLine = d3.linkRadial().angle((d) => d.x).radius((d) => ringRadius[d.depth]);
+      world.append('g').selectAll('path')
+        .data(tree.links())
+        .join('path')
+        .attr('class', 'tree-link')
+        .attr('stroke', (d) => d.target.color)
+        .attr('d', radialLine);
+
+      // 2. Dashed lines connecting related ideas on different branches.
+      const findNode = (label) => tree.descendants().find((d) => d.data.label === label);
+      const crossLinks = (data.links || [])
+        .map((link) => ({ ...link, a: findNode(link.from), b: findNode(link.to) }))
+        .filter((link) => link.a && link.b);
+
+      crossLinks.forEach((link) => {
+        // Bend the line outward, around the outside of the map, so it doesn't cut through cards.
+        const midX = (link.a.px + link.b.px) / 2, midY = (link.a.py + link.b.py) / 2;
+        const length = Math.hypot(midX, midY);
+        let dirX = midX / length, dirY = midY / length;
+        if (!isFinite(dirX) || length < 1) { dirX = 0; dirY = -1; }
+        const controlX = dirX * outer * 1.35, controlY = dirY * outer * 1.35;
+        link.path = `M${link.a.px},${link.a.py} Q${controlX},${controlY} ${link.b.px},${link.b.py}`;
+        // The point halfway along the curve, where the label goes.
+        link.labelX = 0.25 * link.a.px + 0.5 * controlX + 0.25 * link.b.px;
+        link.labelY = 0.25 * link.a.py + 0.5 * controlY + 0.25 * link.b.py;
+      });
+
+      world.append('g').selectAll('path')
+        .data(crossLinks)
+        .join('path')
+        .attr('class', 'cross-link')
+        .attr('d', (d) => d.path);
+
+      // 3. A card for every label.
+      world.append('g').selectAll('g')
+        .data(tree.descendants())
+        .join('g')
+        .attr('class', (d) => d.depth === 0 ? 'card root' : d.depth === 1 ? 'card branch' : 'card')
+        .attr('transform', (d) => `translate(${d.px},${d.py})`)
+        .each(function (d) {
+          addCard(d3.select(this), d.data.label, d.depth === 0 ? 160 : 130);
+          d3.select(this).select('rect').attr('stroke', d.color);
+        });
+
+      // 4. The small tag on each connecting line, e.g. "Tension".
+      world.append('g').selectAll('g')
+        .data(crossLinks)
+        .join('g')
+        .attr('class', 'cross-label')
+        .attr('transform', (d) => `translate(${d.labelX},${d.labelY})`)
+        .each(function (d) { addCard(d3.select(this), d.label, 200); });
+
+      if (!userMoved) centerOnTitle();
+    }
+  </script>
+</body>
+</html>

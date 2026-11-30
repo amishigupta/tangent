@@ -11,6 +11,15 @@ struct RecordingsView: View {
     @State private var recorder = AudioRecorder()
     @State private var player = AudioPlayer()
 
+    /// Which recordings to show. nil means All.
+    @State private var filter: RecordingSource?
+
+    /// The recordings that match the filter.
+    private var shownRecordings: [Recording] {
+        guard let filter else { return recordings }
+        return recordings.filter { $0.source == filter }
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -21,13 +30,24 @@ struct RecordingsView: View {
                         description: Text("Tap the red button to capture an idea.")
                     )
                 } else {
-                    List {
-                        ForEach(recordings) { recording in
-                            row(for: recording)
+                    VStack(spacing: 0) {
+                        filterPicker
+                        if shownRecordings.isEmpty {
+                            ContentUnavailableView(
+                                "Nothing Here Yet",
+                                systemImage: "line.3.horizontal.decrease.circle",
+                                description: Text("No recordings match this filter.")
+                            )
+                        } else {
+                            List {
+                                ForEach(shownRecordings) { recording in
+                                    row(for: recording)
+                                }
+                                .onDelete(perform: delete)
+                            }
+                            .listStyle(.plain)
                         }
-                        .onDelete(perform: delete)
                     }
-                    .listStyle(.plain)
                 }
             }
             .navigationTitle("Recordings")
@@ -43,8 +63,23 @@ struct RecordingsView: View {
         }
         // Once recording stops, the question has been answered, so hide it.
         .onChange(of: recorder.isRecording) { _, isRecording in
-            if !isRecording { appState.recordingPrompt = nil }
+            if !isRecording { clearPrompt() }
         }
+    }
+
+    // MARK: - Filter
+
+    /// All / Original / Questions / Idea map
+    private var filterPicker: some View {
+        Picker("Show", selection: $filter) {
+            Text("All").tag(RecordingSource?.none)
+            ForEach(RecordingSource.allCases) { source in
+                Text(source.label).tag(Optional(source))
+            }
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal)
+        .padding(.bottom, 8)
     }
 
     // MARK: - List row
@@ -57,6 +92,7 @@ struct RecordingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(recording.createdAt.formatted(date: .abbreviated, time: .shortened))
                         .font(.headline)
+                    sourceLabel(for: recording)
                     Text(recording.duration.clockString)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -71,6 +107,24 @@ struct RecordingsView: View {
         }
         .buttonStyle(.plain)
         .padding(.vertical, 4)
+    }
+
+    /// Under the date: the question this memo answers, or the idea map it was recorded on.
+    @ViewBuilder
+    private func sourceLabel(for recording: Recording) -> some View {
+        if let prompt = recording.prompt {
+            Label(prompt, systemImage: "questionmark.bubble")
+                .font(.footnote)
+                .foregroundStyle(.tint)
+        } else if recording.source == .ideaMap {
+            Label("From the \(ideaTitle(recording.ideaID)) map", systemImage: "point.3.connected.trianglepath.dotted")
+                .font(.footnote)
+                .foregroundStyle(.tint)
+        }
+    }
+
+    private func ideaTitle(_ id: UUID?) -> String {
+        appState.ideas.first { $0.id == id }?.title ?? "idea"
     }
 
     // MARK: - Record panel (timer, level meter, red button)
@@ -116,7 +170,7 @@ struct RecordingsView: View {
                     recorder.stop()
                 } else {
                     player.stop()
-                    appState.recordingPrompt = nil   // a plain recording, not answering a prompt
+                    clearPrompt()   // a plain recording, not answering a question
                     Task { await recorder.start() }
                 }
             }
@@ -140,15 +194,30 @@ struct RecordingsView: View {
 
     // MARK: - Saving and deleting
 
+    /// Saves a new recording. If it answered a Thinking partner question,
+    /// it remembers the question and the idea it belongs to.
     private func save(id: UUID, fileName: String, duration: TimeInterval) {
-        let recording = Recording(id: id, fileName: fileName, duration: duration)
+        let recording: Recording
+        if let prompt = appState.recordingPrompt {
+            recording = Recording(id: id, fileName: fileName, duration: duration,
+                                  ideaID: appState.recordingIdeaID, prompt: prompt, source: .question)
+        } else {
+            recording = Recording(id: id, fileName: fileName, duration: duration)
+        }
         modelContext.insert(recording)
         try? modelContext.save()
+        clearPrompt()
+    }
+
+    private func clearPrompt() {
+        appState.recordingPrompt = nil
+        appState.recordingIdeaID = nil
     }
 
     private func delete(at offsets: IndexSet) {
+        let shown = shownRecordings
         for index in offsets {
-            let recording = recordings[index]
+            let recording = shown[index]
             if player.playingID == recording.id { player.stop() }
             try? FileManager.default.removeItem(at: recording.fileURL)  // the audio file
             modelContext.delete(recording)                               // the database record

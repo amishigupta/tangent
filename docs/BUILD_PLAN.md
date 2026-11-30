@@ -95,14 +95,14 @@ Claude Code: treat this section as the source of truth for names, fields and lim
 
 **App structure.** Group files into these folders: `Models`, `Views`, `Services` (recorder, player, Supabase client), `Config`, `Resources` (mind map HTML and D3). One SwiftUI view per screen. Keep fake demo data in `Models/SampleData.swift`.
 
-**Screens.** A tab bar with **Recordings** and **Ideas**. Recordings: a list (newest first) with a large red record button at the bottom, timer and level meter while recording. Ideas: a list; tapping opens the idea screen with a segmented control for Mind map, Notes, Draft and Timeline, a mode picker, a button that opens the Thinking partner sheet, and a red record button beside it. Memos recorded on an idea's screen are filed to that idea directly (no routing).
+**Screens.** A tab bar with **Recordings** and **Ideas**. Recordings: a list (newest first) with a large red record button at the bottom, timer and level meter while recording. Ideas: a list; tapping opens the idea screen with a segmented control for Mind map, Notes, Draft and Timeline, a mode picker, a button that opens the Thinking partner sheet, and a red record button beside it. Memos recorded on an idea's screen, or answering a Record next question, are filed to that idea directly (no routing). Recordings has a filter (All, Original, Questions, Idea map), and each row shows the question it answered or the idea map it came from. Answered questions disappear from the Thinking partner sheet.
 
 **Data model (Supabase)**
 
 | Table | Columns |
 |---|---|
 | `ideas` | `id` (uuid), `user_id`, `title`, `mode`, `summary`, `notes` (json), `map_markdown`, `map_links` (json), `draft`, `next_prompts` (json), `created_at`, `updated_at` |
-| `memos` | `id`, `user_id`, `idea_id` (nullable until routed), `transcript`, `audio_path`, `duration_seconds`, `status` (uploaded, transcribed, routed, rebuilt, failed), `route_confidence`, `route_reason`, `created_at` |
+| `memos` | `id`, `user_id`, `idea_id` (nullable until routed), `transcript`, `audio_path`, `duration_seconds`, `status` (uploaded, transcribed, routed, rebuilt, failed), `route_confidence`, `route_reason`, `source` (original, question, idea_map), `prompt` (the Thinking partner question it answers, nullable), `created_at` |
 | `insights` | `id`, `idea_id`, `type`, `text`, `memo_numbers` (int array), `created_at` |
 
 Storage bucket `audio`, private, one folder per user id. Row Level Security on for all tables and the bucket: users read and write only their own rows and files. Insights for an idea are deleted and recreated on each rebuild.
@@ -123,7 +123,7 @@ The app decides what to do with the routing result: confidence 0.7 or higher fil
 
 **Rebuild output schema**: `title` (up to 5 words), `summary` (one sentence), `notes` (list of heading plus items), `map_markdown` (a nested Markdown outline: title as the top heading, 3 to 6 branches, 1 to 5 leaves each, each label up to 6 words), `map_links` (0 to 4 objects of from, to and type, where from and to are exact labels from `map_markdown` on different branches and type is an insight type), `draft` (Markdown), `insights` (1 to 4 objects of type, text, memo_numbers), `next_prompts` (exactly 3 strings).
 
-**Rebuild prompt must say:** use the person's own words; never invent lyrics, characters or features; mark gaps instead; later memos can overrule earlier ones; be a direct collaborator, not a cheerleader, with no praise; insight types are contradiction, circling, open_question, gap, connection; each insight is one specific observation plus one question and cites memo numbers.
+**Rebuild prompt must say:** use the person's own words; never invent lyrics, characters or features; mark gaps instead; later memos can overrule earlier ones; be a direct collaborator, not a cheerleader, with no praise; insight types are contradiction, circling, open_question, gap, connection; each insight is one specific observation plus one question and cites memo numbers; next prompts must be new questions, never repeating one a memo has already answered (memos carry the `prompt` they answered).
 
 **Creative modes**
 

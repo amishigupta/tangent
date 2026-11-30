@@ -8,6 +8,7 @@ struct IdeaDetailView: View {
 
     @Environment(AppState.self) private var appState
     @Environment(\.modelContext) private var modelContext
+    @Query private var recordings: [Recording]
 
     /// Records more thoughts on this idea without leaving the mind map.
     @State private var recorder = AudioRecorder()
@@ -66,7 +67,7 @@ struct IdeaDetailView: View {
         .sheet(isPresented: $showingPartner, onDismiss: recordChosenPrompt) {
             ThinkingPartnerView(
                 insights: appState.insights(for: idea),
-                prompts: idea.nextPrompts,
+                prompts: unansweredPrompts(for: idea),
                 onRecord: { prompt in
                     promptToRecord = prompt
                     showingPartner = false
@@ -122,7 +123,8 @@ struct IdeaDetailView: View {
         .onAppear {
             // Save each memo recorded here as belonging to this idea.
             recorder.onFinished = { id, fileName, duration in
-                modelContext.insert(Recording(id: id, fileName: fileName, duration: duration, ideaID: idea.id))
+                modelContext.insert(Recording(id: id, fileName: fileName, duration: duration,
+                                              ideaID: idea.id, source: .ideaMap))
                 try? modelContext.save()
             }
         }
@@ -148,11 +150,18 @@ struct IdeaDetailView: View {
         }
     }
 
+    /// The idea's "Record next" questions, minus any that already have a recorded answer.
+    /// (From Phase 6, each new memo also brings a fresh set of questions from the AI.)
+    private func unansweredPrompts(for idea: Idea) -> [String] {
+        let answered = Set(recordings.filter { $0.ideaID == idea.id }.compactMap(\.prompt))
+        return idea.nextPrompts.filter { !answered.contains($0) }
+    }
+
     /// After the sheet closes, switch to Recordings and start recording.
     private func recordChosenPrompt() {
         guard let prompt = promptToRecord else { return }
         promptToRecord = nil
-        appState.startRecording(answering: prompt)
+        appState.startRecording(answering: prompt, for: ideaID)
     }
 }
 

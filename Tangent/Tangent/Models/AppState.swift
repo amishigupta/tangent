@@ -16,13 +16,17 @@ final class AppState {
     /// The question shown above the record button after tapping a "Record next" prompt.
     var recordingPrompt: String?
 
+    /// The idea that question belongs to, so the answer is filed under it.
+    var recordingIdeaID: UUID?
+
     /// Changes each time someone asks to start recording from another screen.
     /// The Recordings screen watches it and starts the recorder.
     var recordRequestID: UUID?
 
     /// Called by the Thinking partner's "Record next" buttons.
-    func startRecording(answering prompt: String) {
+    func startRecording(answering prompt: String, for ideaID: UUID) {
         recordingPrompt = prompt
+        recordingIdeaID = ideaID
         selectedTab = .recordings
         recordRequestID = UUID()
     }

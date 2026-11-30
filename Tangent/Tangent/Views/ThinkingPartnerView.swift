@@ -21,6 +21,12 @@ struct ThinkingPartnerView: View {
                         .font(.title3.bold())
                         .padding(.top, 12)
 
+                    if prompts.isEmpty {
+                        Text("You've answered every question here. New ones will appear after Tangent processes your next memo.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+
                     ForEach(prompts, id: \.self) { prompt in
                         Button {
                             onRecord(prompt)

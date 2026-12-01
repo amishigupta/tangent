@@ -85,6 +85,14 @@ struct RecordingsView: View {
     // MARK: - List row
 
     private func row(for recording: Recording) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            playButton(for: recording)
+            uploadLabel(for: recording)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func playButton(for recording: Recording) -> some View {
         Button {
             player.toggle(recording)
         } label: {
@@ -106,7 +114,37 @@ struct RecordingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.vertical, 4)
+    }
+
+    /// The small upload status under each recording. "Upload failed" can be tapped to try again.
+    @ViewBuilder
+    private func uploadLabel(for recording: Recording) -> some View {
+        switch recording.uploadStatus {
+        case "uploading":
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("Uploading…")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        case "uploaded":
+            Label("Uploaded", systemImage: "checkmark.icloud")
+                .font(.caption)
+                .foregroundStyle(.green)
+        case "failed":
+            Button {
+                Task { await MemoUploader.upload(recording, context: modelContext) }
+            } label: {
+                Label("Upload failed. Tap to retry", systemImage: "exclamationmark.icloud")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+            .buttonStyle(.borderless)
+        default:
+            Label("Not uploaded", systemImage: "icloud.slash")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
     /// Under the date: the question this memo answers, or the idea map it was recorded on.
@@ -207,6 +245,7 @@ struct RecordingsView: View {
         modelContext.insert(recording)
         try? modelContext.save()
         clearPrompt()
+        Task { await MemoUploader.upload(recording, context: modelContext) }
     }
 
     private func clearPrompt() {

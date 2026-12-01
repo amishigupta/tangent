@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		5A9DA8FA30BE8B5400E28A60 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 5A9DA8F930BE8B5400E28A60 /* Supabase */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		5A6999B930AF6EE10081CB54 /* Tangent.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tangent.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -36,6 +40,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5A9DA8FA30BE8B5400E28A60 /* Supabase in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -78,6 +83,7 @@
 			);
 			name = Tangent;
 			packageProductDependencies = (
+				5A9DA8F930BE8B5400E28A60 /* Supabase */,
 			);
 			productName = Tangent;
 			productReference = 5A6999B930AF6EE10081CB54 /* Tangent.app */;
@@ -107,6 +113,9 @@
 			);
 			mainGroup = 5A6999B030AF6EE10081CB54;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				5A9DA8F830BE8B5400E28A60 /* XCRemoteSwiftPackageReference "supabase-swift" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5A6999BA30AF6EE10081CB54 /* Products */;
 			projectDirPath = "";
@@ -351,6 +360,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		5A9DA8F830BE8B5400E28A60 /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/supabase/supabase-swift";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.5.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5A9DA8F930BE8B5400E28A60 /* Supabase */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5A9DA8F830BE8B5400E28A60 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Supabase;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 5A6999B130AF6EE10081CB54 /* Project object */;
 }

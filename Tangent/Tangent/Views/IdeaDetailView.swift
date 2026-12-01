@@ -123,9 +123,11 @@ struct IdeaDetailView: View {
         .onAppear {
             // Save each memo recorded here as belonging to this idea.
             recorder.onFinished = { id, fileName, duration in
-                modelContext.insert(Recording(id: id, fileName: fileName, duration: duration,
-                                              ideaID: idea.id, source: .ideaMap))
+                let recording = Recording(id: id, fileName: fileName, duration: duration,
+                                          ideaID: idea.id, source: .ideaMap)
+                modelContext.insert(recording)
                 try? modelContext.save()
+                Task { await MemoUploader.upload(recording, context: modelContext) }
             }
         }
         .onDisappear {

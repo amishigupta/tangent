@@ -27,7 +27,9 @@ final class Recording {
     var fileName: String        // e.g. "3F2A...C1.m4a"
     var createdAt: Date
     var duration: TimeInterval  // in seconds
-    var uploadStatus: String    // "local" (not uploaded), "uploading", "uploaded" or "failed"
+    var uploadStatus: String    // "local", "uploading", "uploaded", "transcribing", "done" or "failed"
+    var transcript: String?     // filled in by the transcribe Edge Function
+    var lastError: String?      // why the last attempt failed, e.g. "Daily AI limit reached"
     var ideaID: UUID?           // set when recorded from an idea's screen or a question, so it skips "which idea?"
     var prompt: String?         // the Thinking partner question this memo answers, if any
     var sourceRaw: String = RecordingSource.original.rawValue   // stored as text; use `source` below

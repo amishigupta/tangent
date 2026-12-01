@@ -116,35 +116,60 @@ struct RecordingsView: View {
         .buttonStyle(.plain)
     }
 
-    /// The small upload status under each recording. "Upload failed" can be tapped to try again.
+    /// The small status under each recording, and its transcript once it's ready.
+    /// "Failed" and "Not transcribed" can be tapped to try again.
     @ViewBuilder
     private func uploadLabel(for recording: Recording) -> some View {
+        // Show the words as soon as the phone has them, even if uploading is still to come.
+        if let transcript = recording.transcript, !transcript.isEmpty {
+            Text(transcript)
+                .font(.subheadline)
+        }
+
         switch recording.uploadStatus {
-        case "uploading":
+        case "uploading", "transcribing":
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
-                Text("Uploading…")
+                Text(recording.uploadStatus == "uploading" ? "Uploading…" : "Transcribing…")
             }
             .font(.caption)
             .foregroundStyle(.secondary)
-        case "uploaded":
-            Label("Uploaded", systemImage: "checkmark.icloud")
-                .font(.caption)
-                .foregroundStyle(.green)
-        case "failed":
-            Button {
-                Task { await MemoUploader.upload(recording, context: modelContext) }
-            } label: {
-                Label("Upload failed. Tap to retry", systemImage: "exclamationmark.icloud")
+        case "done":
+            if recording.transcript?.isEmpty ?? true {
+                Label("No speech heard", systemImage: "checkmark")
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.secondary)
+            } else {
+                Label("Saved", systemImage: "checkmark.icloud")
+                    .font(.caption)
+                    .foregroundStyle(.green)
             }
-            .buttonStyle(.borderless)
+        case "failed":
+            retryButton(for: recording,
+                        title: "Failed: \(recording.lastError ?? "Something went wrong.") Tap to retry.",
+                        systemImage: "exclamationmark.icloud",
+                        color: .red)
+        case "uploaded":
+            // Uploaded before transcription existed (Phase 3).
+            retryButton(for: recording, title: "Not transcribed. Tap to transcribe",
+                        systemImage: "text.bubble", color: .secondary)
         default:
             Label("Not uploaded", systemImage: "icloud.slash")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private func retryButton(for recording: Recording, title: String, systemImage: String, color: Color) -> some View {
+        Button {
+            Task { await MemoUploader.process(recording, context: modelContext) }
+        } label: {
+            Label(title, systemImage: systemImage)
+                .font(.caption)
+                .foregroundStyle(color)
+                .multilineTextAlignment(.leading)
+        }
+        .buttonStyle(.borderless)
     }
 
     /// Under the date: the question this memo answers, or the idea map it was recorded on.
@@ -245,7 +270,7 @@ struct RecordingsView: View {
         modelContext.insert(recording)
         try? modelContext.save()
         clearPrompt()
-        Task { await MemoUploader.upload(recording, context: modelContext) }
+        Task { await MemoUploader.process(recording, context: modelContext) }
     }
 
     private func clearPrompt() {

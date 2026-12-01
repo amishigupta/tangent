@@ -42,7 +42,7 @@ Claude Code: follow these rules for the whole project. They override your defaul
 
 **Safety and reversibility**
 
-8. Never ask Amishi to paste her OpenAI API key into chat, and never write it into any file in the project. She sets it herself with the Supabase CLI in Phase 4.
+8. Never ask Amishi to paste her Anthropic (Claude) API key into chat, and never write it into any file in the project. She sets it herself with the Supabase CLI in Phase 5, in her own Terminal (never with `!` in Claude Code, which would put it in the chat).
 9. The Supabase project URL and publishable key may go in a `Config.swift` file; they're designed to live in apps. Never use the Supabase secret or service-role key in the app.
 10. Make sure `.gitignore` covers Xcode user files, `.DS_Store`, and the `supabase/.env` and `supabase/functions/.env` files.
 11. After Amishi passes a checkpoint, make one git commit named `Phase N: <short summary>` and push it. Before any change that deletes or rewrites existing files, say how to undo it.
@@ -60,7 +60,7 @@ Tangent is a native iPhone app that works like Apple's Voice Memos, with an AI l
 **In scope this week**
 
 - Record, list, play back and delete memos, including with the screen locked.
-- Upload each memo's audio to Supabase and transcribe it with OpenAI.
+- Transcribe each memo on the iPhone with Apple's speech recognition, then upload its audio and transcript to Supabase.
 - Route each memo to an existing idea or a new one; ask the user when confidence is below 0.7; let any memo be moved.
 - Rebuild an idea after each memo: title, summary, notes, mind-map outline, draft, insights, next prompts.
 - Four idea views: Mind map, Notes, Draft, Timeline. A thinking-partner sheet with insight cards and Record next prompts.
@@ -91,7 +91,8 @@ Claude Code: treat this section as the source of truth for names, fields and lim
 | Draft | SwiftUI `Text` with Markdown, or the MarkdownUI package if headings don't render well |
 | Backend client | Supabase Swift SDK through Swift Package Manager |
 | Backend | Supabase: Postgres, Auth (anonymous sign-in), Storage, Edge Functions in TypeScript |
-| AI | OpenAI `gpt-transcribe` for speech to text; `gpt-5.4-mini` for routing and rebuilding, with Structured Outputs defined using Zod. Model names are read from Edge Function secrets `OPENAI_STT_MODEL` and `OPENAI_CHAT_MODEL`, so they can change without code edits |
+| Speech to text | Apple's Speech framework (`SFSpeechRecognizer`), on-device when the phone supports it, in `Services/Transcriber.swift`. Free, works offline. (Changed on Dec 1, 2026: OpenAI was dropped for cost, then the Gemini free tier was too overloaded to use.) |
+| AI | Anthropic Claude API, model `claude-opus-5-5`, for routing and rebuilding, with structured outputs (`output_config.format`) defined from Zod schemas, called with the official `@anthropic-ai/sdk` from the Edge Functions. API key in the Edge Function secret `ANTHROPIC_API_KEY`; model name in `ANTHROPIC_MODEL`, so it can change without code edits. Paid from Amishi's Console credits (about 3–5 cents per memo); she can set a monthly spend limit in the Console |
 
 **App structure.** Group files into these folders: `Models`, `Views`, `Services` (recorder, player, Supabase client), `Config`, `Resources` (mind map HTML and D3). One SwiftUI view per screen. Keep fake demo data in `Models/SampleData.swift`.
 
@@ -111,7 +112,7 @@ Storage bucket `audio`, private, one folder per user id. Row Level Security on f
 
 | Function | Input | Does | Returns |
 |---|---|---|---|
-| `transcribe` | `memo_id` | Downloads the memo's audio from storage, sends it to the speech-to-text model, saves `transcript`, sets status | `transcript` |
+| `transcribe` | `memo_id` | **Not used.** Built for Gemini in Phase 4 and left deployed in case server-side transcription is wanted later; the app transcribes on the phone instead | `transcript` |
 | `route-memo` | `memo_id` | Sends the transcript plus every idea's id, title, mode, summary and latest memo to the chat model with the routing schema; saves confidence and reason | the routing result |
 | `rebuild-idea` | `idea_id` | Sends the idea's title, mode and every memo numbered in order, plus one-line summaries of the user's other ideas, with the rebuild schema; saves all fields and replaces insights | the updated idea |
 
@@ -151,11 +152,11 @@ Claude Code can write the code, but these things only you can do. Have each read
 | 3 | A Supabase project, its **Project URL** and **publishable key** | Supabase dashboard, Project Settings, API |
 | 3 | Anonymous sign-ins turned on | Supabase dashboard, Authentication, Sign In / Providers |
 | 4 | Logging in to the Supabase CLI and linking the project | Terminal; it opens your browser |
-| 4 | **Your OpenAI API key, typed by you** into the secrets command | platform.openai.com, API keys |
-| 4 | Billing on your OpenAI account with a $10 limit | platform.openai.com, Billing |
+| 4 | Allowing speech recognition when the app asks | Tap Allow on your phone |
+| 5 | **Your Anthropic API key, typed by you** into the secrets command, and Console credits (with an optional monthly spend limit) | platform.claude.com, Settings, API keys and Billing |
 | 5 to 7 | The three demo memos and 20 test memos, spoken by you | The PRD demo script |
 
-Paste the Supabase URL and publishable key into Claude Code when it asks; those are safe to share. Never paste your OpenAI key into chat.
+Paste the Supabase URL and publishable key into Claude Code when it asks; those are safe to share. Never paste your Anthropic key into chat.
 
 ## Phase 0: Setup and run on the phone (Thursday)
 
@@ -253,19 +254,18 @@ Paste the Supabase URL and publishable key into Claude Code when it asks; those 
 
 **Claude Code does**
 
-1. Explain what an Edge Function is and why the OpenAI key lives there instead of in the app.
-2. Walk Amishi through `supabase login` and linking the local folder to her project, explaining each command first.
-3. Tell her the exact command to store her OpenAI key and the two model names as secrets, for her to type herself: `OPENAI_API_KEY`, `OPENAI_STT_MODEL` set to `gpt-transcribe`, and `OPENAI_CHAT_MODEL` set to `gpt-5.4-mini`. Don't run it for her.
-4. Write the `transcribe` Edge Function as specified, with clear error messages, and deploy it.
-5. In the app, call `transcribe` after each upload; save the returned transcript locally; show statuses Uploading, Transcribing, Done, or Failed with a Retry button.
+1. Explain what speech recognition on the iPhone is and why it's used (free, offline, private).
+2. Add `Services/Transcriber.swift` using Apple's Speech framework, on-device when supported, and the speech recognition permission text.
+3. After each recording: transcribe on the phone, then upload the audio and insert the `memos` row with the transcript and status `transcribed`. Show statuses Transcribing, Uploading, Saved, or Failed with a Retry button; show the transcript under the memo as soon as the phone has it.
+4. (Done earlier in this phase and still needed later: Supabase CLI login. Done earlier and now unused: the `transcribe` Edge Function and its Gemini secrets.)
 
-**You provide:** logging in to the Supabase CLI in your browser, and typing your OpenAI key into the secrets command yourself.
+**You provide:** tapping Allow when the app asks for speech recognition.
 
 > **Checkpoint 4**
 >
 > - [ ] Record "Testing one two three, this is Tangent." The transcript appears under it within about 10 seconds, with those words.
 > - [ ] The `memos` row now has the transcript and status `transcribed`.
-> - [ ] Search the project folder for "sk-": nothing is found. Your key isn't in the code.
+> - [ ] Search the project folder for "sk-ant-" and for the first 8 characters of your Gemini key: nothing is found. No key is in the code.
 > - [ ] Turn on airplane mode, record, then turn it off and tap Retry; it transcribes.
 
 ## Phase 5: Route each memo to an idea (Tuesday)
@@ -274,14 +274,15 @@ Paste the Supabase URL and publishable key into Claude Code when it asks; those 
 
 **Claude Code does**
 
-1. Write and deploy `route-memo` with the routing schema and prompt rules from the Technical spec. If the user has no ideas yet, skip the model call and return `new` with confidence 1.
-2. In the app, call it after transcription. At 0.7 or higher, file automatically: set `idea_id` (creating the idea with `new_title` if needed), then show a banner "Filed to <title>" with a **Wrong idea?** button.
-3. Below 0.7, show a **Where does this go?** sheet: the memo's transcript, the top guesses with match percentages, Start a new idea, and Discard.
-4. Add **Move to** on each memo in an idea's Timeline. Moving reassigns the memo; if the old idea has no memos left, delete it.
-5. Replace the fake ideas with real ideas from Supabase in the Ideas tab. Keep `SampleData.swift` for previews only.
-6. For now, a new idea's mind map, notes and draft can be empty. Rebuilding comes next.
+1. Walk Amishi through creating an Anthropic API key in the Claude Console and checking her credits, then give her the command to store `ANTHROPIC_API_KEY` (from her clipboard with `$(pbpaste)`) and `ANTHROPIC_MODEL` set to `claude-opus-5-5`, to run in her own Terminal. Don't run it for her.
+2. Write and deploy `route-memo` with the routing schema and prompt rules from the Technical spec. If the user has no ideas yet, skip the model call and return `new` with confidence 1.
+3. In the app, call it after transcription. At 0.7 or higher, file automatically: set `idea_id` (creating the idea with `new_title` if needed), then show a banner "Filed to <title>" with a **Wrong idea?** button.
+4. Below 0.7, show a **Where does this go?** sheet: the memo's transcript, the top guesses with match percentages, Start a new idea, and Discard.
+5. Add **Move to** on each memo in an idea's Timeline. Moving reassigns the memo; if the old idea has no memos left, delete it.
+6. Replace the fake ideas with real ideas from Supabase in the Ideas tab. Keep `SampleData.swift` for previews only.
+7. For now, a new idea's mind map, notes and draft can be empty. Rebuilding comes next.
 
-**You provide:** the three demo memos, spoken in order, from the PRD demo script.
+**You provide:** an Anthropic API key from the Claude Console, typed into the secrets command yourself, and the three demo memos, spoken in order, from the PRD demo script.
 
 > **Checkpoint 5**
 >
@@ -345,7 +346,9 @@ If one of these shows up, paste the error into Claude Code along with the matchi
 | Recording stops when the screen locks | Background Modes: Audio not on, or wrong audio session setup | "Check Background Modes and the audio session category." |
 | Upload fails with a permission or "row-level security" error | A Row Level Security policy blocks the request | "Show me the policies for this table and fix the one that blocks it." |
 | Edge Function returns 401 | The app isn't sending the signed-in user's token | "Check that we invoke the function through the Supabase client while signed in." |
-| Edge Function returns 500 | Usually a missing secret or an OpenAI error | "Show me the function logs from the dashboard and explain the error." |
-| OpenAI error about the model name | The model name changed | Update the `OPENAI_STT_MODEL` or `OPENAI_CHAT_MODEL` secret; no redeploy of the app |
+| Edge Function returns 500 | Usually a missing secret or a Claude API error | "Show me the function logs from the dashboard and explain the error." |
+| Claude error about the model name | The model name changed or was retired | Update the `ANTHROPIC_MODEL` secret; no redeploy of the app |
+| Claude error 429 or 529 | Rate limit or Claude temporarily overloaded | The SDK retries automatically; if it persists, wait a minute and tap Retry |
+| Transcript is empty or wrong language | The phone's language setting, or no speech heard | Check Settings, General, Language & Region; speak closer to the mic |
 | Supabase requests suddenly all fail | Free projects pause after a week with no activity | Open the Supabase dashboard and restore the project |
 | Mind map is blank | The web view can't find the bundled D3 file | "Check d3.js and mindmap.html are in the app bundle and the HTML path is right." |

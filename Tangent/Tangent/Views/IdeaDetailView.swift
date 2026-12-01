@@ -127,7 +127,7 @@ struct IdeaDetailView: View {
                                           ideaID: idea.id, source: .ideaMap)
                 modelContext.insert(recording)
                 try? modelContext.save()
-                Task { await MemoUploader.upload(recording, context: modelContext) }
+                Task { await MemoUploader.process(recording, context: modelContext) }
             }
         }
         .onDisappear {

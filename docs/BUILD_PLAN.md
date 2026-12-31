@@ -36,7 +36,7 @@ Claude Code: follow these rules for the whole project. They override your defaul
 
 **Explaining**
 
-5. Amishi is new to coding. The first time a concept, tool, framework or file type comes up, explain it in one or two plain sentences before using it. Prefer a concrete example over an abstract definition.
+5. The first time a concept, tool, framework or file type comes up, explain it in one or two plain sentences before using it. Prefer a concrete example over an abstract definition.
 6. Anything that must be clicked in Xcode, the Supabase dashboard or iPhone Settings: give numbered, click-by-click steps naming the exact buttons and menus. Don't say "configure X" without saying how.
 7. Any Terminal command Amishi must run herself: say what the command does before showing it.
 
